@@ -2,8 +2,11 @@
 .env
 .env.local
 .env.jira
+.env.stag
 .env.*
 !.env.example
+!.env.jira.example
+!.env.stag.example
 /AGENTS.md
 /CLAUDE.md
 /docs/templates/
