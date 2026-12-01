@@ -111,6 +111,11 @@ export function createBffServer(cfg: BffConfig, service: PartnerAnalyticsService
           service: "goodnstay-bigquery-bff",
           gcpProjectId: cfg.gcpProjectId,
           bqLocation: cfg.bqLocation,
+          datasets: {
+            ga4: cfg.bqDatasetGa4,
+            oltp: cfg.bqDatasetOltp,
+            mart: cfg.bqDatasetMart,
+          },
           costGuard: service.costGuard.getStatus(),
           timestamp: new Date().toISOString(),
         });

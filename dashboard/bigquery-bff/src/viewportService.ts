@@ -700,6 +700,7 @@ export async function renderSimulatedBiViewport(
   };
 
   const safeDataJson = JSON.stringify({
+    projectId: cfg.gcpProjectId,
     slotId: claims.slotId,
     userId: claims.sub,
     partnerId: claims.partnerId,
@@ -852,7 +853,7 @@ export async function renderSimulatedBiViewport(
       const I18N = {
         vi: {
           workspaceTitle: "Không Gian BI Data Science",
-          sourceLive: "BigQuery Live (aevo-512307)",
+          sourceLive: "BigQuery Live (" + DATA.projectId + ")",
           sourceSeed: "Dữ liệu mẫu Offline Safe",
           lblPeriod: "Khoảng thời gian (BI)",
           lblBranch: "Chi nhánh được cấp quyền",
@@ -916,7 +917,7 @@ export async function renderSimulatedBiViewport(
         },
         en: {
           workspaceTitle: "Data Science BI Workspace",
-          sourceLive: "Live BigQuery (aevo-512307)",
+          sourceLive: "Live BigQuery (" + DATA.projectId + ")",
           sourceSeed: "Seed Snapshot (Offline Safe)",
           lblPeriod: "Date Range (BI Internal)",
           lblBranch: "Authorized Branch Scope",
@@ -980,7 +981,7 @@ export async function renderSimulatedBiViewport(
         },
         ko: {
           workspaceTitle: "데이터 사이언스 BI 워크스페이스",
-          sourceLive: "BigQuery 라이브 (aevo-512307)",
+          sourceLive: "BigQuery 라이브 (" + DATA.projectId + ")",
           sourceSeed: "오프라인 시드 스냅샷",
           lblPeriod: "조회 기간 (BI 내부)",
           lblBranch: "허용된 지점 범위",

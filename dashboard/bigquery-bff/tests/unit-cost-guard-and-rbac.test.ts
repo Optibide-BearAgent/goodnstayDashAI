@@ -7,7 +7,8 @@ import {
   signSessionJwt,
   verifySessionJwt,
 } from "../src/auth.js";
-import { loadConfig } from "../src/config.js";
+import { resolvePeriodWindow } from "../src/bigqueryService.js";
+import { loadConfig, parseDotEnvContent } from "../src/config.js";
 import {
   BigQueryCostGuard,
   CostGuardError,
@@ -257,5 +258,68 @@ describe("TC-BFF-COST: 6-Layer BigQuery Cost Guardrail Protection (CTO Requireme
     assert.doesNotThrow(() => guard.assertDailyBudgetAvailable(tNextDay));
     guard.recordExecutedJob(15 * 1024 * 1024, 15 * 1024 * 1024, true, tNextDay);
     assert.equal(guard.getDailyBytesBilled(tNextDay), 0);
+  });
+
+  it("supports zero-code-edit company GCP project, dataset names, dotenv parsing, and dynamic rolling date windows", () => {
+    const cfg = loadConfig({
+      GCP_PROJECT_ID: "gns-analytics-prod",
+      BQ_LOCATION: "asia-southeast1",
+      BQ_DATASET_GA4: "analytics_987654321",
+      BQ_DATASET_OLTP: "gns_oltp_replica",
+      BQ_DATASET_MART: "gns_prod_mart",
+      BQ_REFERENCE_END_DATE: "auto",
+      GA4_PROPERTY_ID: "987654321",
+      GA4_MEASUREMENT_ID: "G-COMPANY123",
+    });
+    assert.equal(cfg.gcpProjectId, "gns-analytics-prod");
+    assert.equal(cfg.bqLocation, "asia-southeast1");
+    assert.equal(cfg.bqDatasetGa4, "analytics_987654321");
+    assert.equal(cfg.bqDatasetOltp, "gns_oltp_replica");
+    assert.equal(cfg.bqDatasetMart, "gns_prod_mart");
+    assert.equal(cfg.bqReferenceEndDate, "auto");
+    assert.equal(cfg.ga4PropertyId, "987654321");
+    assert.equal(cfg.ga4MeasurementId, "G-COMPANY123");
+
+    // Reject SQL-injection attempts inside dataset env vars
+    assert.throws(() =>
+      loadConfig({
+        BQ_DATASET_MART: "gns_mart`; DROP TABLE x; --",
+      }),
+    );
+
+    // Reject malformed reference date
+    assert.throws(() =>
+      loadConfig({
+        BQ_REFERENCE_END_DATE: "not-a-date",
+      }),
+    );
+
+    // Verify dynamic rolling date window when BQ_REFERENCE_END_DATE=auto
+    const fixedNow = new Date("2026-12-15T09:00:00Z");
+    assert.deepEqual(resolvePeriodWindow("today", "auto", fixedNow), {
+      startDate: "2026-12-15",
+      endDate: "2026-12-15",
+    });
+    assert.deepEqual(resolvePeriodWindow("7d", "auto", fixedNow), {
+      startDate: "2026-12-09",
+      endDate: "2026-12-15",
+    });
+    assert.deepEqual(resolvePeriodWindow("30d", "auto", fixedNow), {
+      startDate: "2026-11-16",
+      endDate: "2026-12-15",
+    });
+
+    // Verify lightweight dotenv parser handles quotes and comments
+    const parsed = parseDotEnvContent(
+      [
+        "# comment line",
+        "GCP_PROJECT_ID='gns-company-prod'",
+        'BQ_LOCATION="asia-northeast3"',
+        "BQ_DATASET_MART=gns_analytics_mart",
+      ].join("\n"),
+    );
+    assert.equal(parsed.GCP_PROJECT_ID, "gns-company-prod");
+    assert.equal(parsed.BQ_LOCATION, "asia-northeast3");
+    assert.equal(parsed.BQ_DATASET_MART, "gns_analytics_mart");
   });
 });

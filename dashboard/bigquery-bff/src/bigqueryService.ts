@@ -41,11 +41,27 @@ export interface BigQueryExecutor {
   }): Promise<ExecutedSqlResult<TRow>>;
 }
 
-const PERIOD_WINDOWS: Record<PeriodKey, { startDate: string; endDate: string }> = {
-  today: { startDate: "2026-11-06", endDate: "2026-11-06" },
-  "7d": { startDate: "2026-10-31", endDate: "2026-11-06" },
-  "30d": { startDate: "2026-10-08", endDate: "2026-11-06" },
-};
+function shiftIsoDateDays(isoDate: string, deltaDays: number): string {
+  const dt = new Date(`${isoDate}T00:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+
+export function resolvePeriodWindow(
+  period: PeriodKey,
+  referenceEndDate: string,
+  now: Date = new Date(),
+): { startDate: string; endDate: string } {
+  const endDate =
+    referenceEndDate === "auto" ? now.toISOString().slice(0, 10) : referenceEndDate;
+  if (period === "today") {
+    return { startDate: endDate, endDate };
+  }
+  if (period === "7d") {
+    return { startDate: shiftIsoDateDays(endDate, -6), endDate };
+  }
+  return { startDate: shiftIsoDateDays(endDate, -29), endDate };
+}
 
 function toNum(val: unknown): number {
   if (val === null || val === undefined) return 0;
@@ -425,7 +441,7 @@ export class PartnerAnalyticsService {
             can_view_chain_all,
             can_view_financials,
             can_manage_pricing
-          FROM \`${this.cfg.gcpProjectId}.gns_sim_oltp.partner_user_branch_access\`
+          FROM \`${this.cfg.gcpProjectId}.${this.cfg.bqDatasetOltp}.partner_user_branch_access\`
           WHERE user_id IS NOT NULL
           ORDER BY
             CASE role_key
@@ -496,7 +512,7 @@ export class PartnerAnalyticsService {
       this.costGuard.checkRateLimit(claims.sub, forceRefresh);
     }
 
-    const window = PERIOD_WINDOWS[period];
+    const window = resolvePeriodWindow(period, this.cfg.bqReferenceEndDate);
     const sortedBranches = [...scopedBranches].sort();
     const ttlMs = period === "today" ? this.cfg.cacheTtlTodayMs : this.cfg.cacheTtlHistoryMs;
     const cacheKey = `v1:viewport:${claims.sub}:${sortedBranches.join(",")}:${period}:${claims.canViewFinancials}`;
@@ -532,7 +548,7 @@ export class PartnerAnalyticsService {
             SUM(step7_checkout_opened_offers) AS step7_checkout_opened_offers,
             SUM(step8_paid_completed_offers) AS step8_paid_completed_offers,
             AVG(NULLIF(avg_description_dwell_ms, 0)) AS avg_description_dwell_ms
-          FROM \`${this.cfg.gcpProjectId}.gns_analytics_mart.mart_partner_branch_daily\`
+          FROM \`${this.cfg.gcpProjectId}.${this.cfg.bqDatasetMart}.mart_partner_branch_daily\`
           WHERE metric_date BETWEEN @startDate AND @endDate
             AND branch_id IN UNNEST(@branchIds)
           GROUP BY metric_date
@@ -557,7 +573,7 @@ export class PartnerAnalyticsService {
             COALESCE(SUM(android_paid), 0) AS android_paid,
             COALESCE(SUM(web_requests), 0) AS web_requests,
             COALESCE(SUM(web_paid), 0) AS web_paid
-          FROM \`${this.cfg.gcpProjectId}.gns_analytics_mart.mart_branch_media_and_devices\`
+          FROM \`${this.cfg.gcpProjectId}.${this.cfg.bqDatasetMart}.mart_branch_media_and_devices\`
           WHERE metric_date BETWEEN @startDate AND @endDate
             AND branch_id IN UNNEST(@branchIds)
         `;
@@ -576,7 +592,7 @@ export class PartnerAnalyticsService {
             avg_rejected_match_pct,
             avg_decision_sec,
             top_missing_criteria
-          FROM \`${this.cfg.gcpProjectId}.gns_analytics_mart.mart_branch_ai_advisor_snapshots\`
+          FROM \`${this.cfg.gcpProjectId}.${this.cfg.bqDatasetMart}.mart_branch_ai_advisor_snapshots\`
           WHERE branch_id IN UNNEST(@branchIds)
           ORDER BY branch_id ASC
         `;
@@ -918,7 +934,7 @@ export class PartnerAnalyticsService {
           baseTelemetry: {
             projectId: this.cfg.gcpProjectId,
             location: this.cfg.bqLocation,
-            dataset: "gns_analytics_mart",
+            dataset: this.cfg.bqDatasetMart,
             jobId: dailyRes.jobId,
             dryRunPreflightEnabled: this.cfg.enableDryRunPreflight,
             dryRunEstimatedBytes: totalDryRun,
@@ -979,6 +995,7 @@ export class PartnerAnalyticsService {
     const branchSet = new Set<string>(sortedBranches);
     const cacheKey = `v1:bundle:${claims.sub}:${sortedBranches.join(",")}:${claims.canViewFinancials}`;
 
+    const bundleWindow = resolvePeriodWindow("30d", this.cfg.bqReferenceEndDate);
     const cached = await this.costGuard.runCachedSingleflight(
       cacheKey,
       this.cfg.cacheTtlTodayMs,
@@ -1002,8 +1019,8 @@ export class PartnerAnalyticsService {
             payout_batch_id,
             CASE WHEN @canViewFinancials THEN offered_rate_per_night_vnd ELSE 0 END AS offered_rate_per_night_vnd,
             CASE WHEN @canViewFinancials THEN net_revenue_vnd ELSE 0 END AS net_revenue_vnd
-          FROM \`${this.cfg.gcpProjectId}.gns_sim_oltp.bid_offers_and_orders\`
-          WHERE session_date BETWEEN DATE '2026-10-08' AND DATE '2026-11-06'
+          FROM \`${this.cfg.gcpProjectId}.${this.cfg.bqDatasetOltp}.bid_offers_and_orders\`
+          WHERE session_date BETWEEN @startDate AND @endDate
             AND branch_id IN UNNEST(@branchIds)
           ORDER BY session_date DESC, record_id DESC
         `;
@@ -1015,7 +1032,7 @@ export class PartnerAnalyticsService {
             review_count,
             elo_score,
             auto_bid_enabled
-          FROM \`${this.cfg.gcpProjectId}.gns_sim_oltp.partner_branches\`
+          FROM \`${this.cfg.gcpProjectId}.${this.cfg.bqDatasetOltp}.partner_branches\`
           WHERE branch_id IN UNNEST(@branchIds)
         `;
 
@@ -1035,14 +1052,19 @@ export class PartnerAnalyticsService {
             CASE WHEN @canViewFinancials THEN platform_fee_vnd ELSE 0 END AS platform_fee_vnd,
             CASE WHEN @canViewFinancials THEN vat_amount_vnd ELSE 0 END AS vat_amount_vnd,
             CASE WHEN @canViewFinancials THEN gross_gmv_vnd ELSE 0 END AS gross_gmv_vnd
-          FROM \`${this.cfg.gcpProjectId}.gns_sim_oltp.payout_batches\`
+          FROM \`${this.cfg.gcpProjectId}.${this.cfg.bqDatasetOltp}.payout_batches\`
           WHERE branch_id IN UNNEST(@branchIds)
         `;
 
         const [bidsRes, branchesRes, payoutsRes, profiles] = await Promise.all([
           this.executor.runProtectedQuery<RawOltpBidRow>({
             sql: bidsSql,
-            params: { branchIds: sortedBranches, canViewFinancials: claims.canViewFinancials },
+            params: {
+              startDate: BigQuery.date(bundleWindow.startDate),
+              endDate: BigQuery.date(bundleWindow.endDate),
+              branchIds: sortedBranches,
+              canViewFinancials: claims.canViewFinancials,
+            },
             types: { branchIds: ["STRING"], canViewFinancials: "BOOL" },
             endpointLabel: "bundle_bids",
           }),
@@ -1334,7 +1356,7 @@ export class PartnerAnalyticsService {
           baseTelemetry: {
             projectId: this.cfg.gcpProjectId,
             location: this.cfg.bqLocation,
-            dataset: "gns_sim_oltp",
+            dataset: this.cfg.bqDatasetOltp,
             jobId: bidsRes.jobId,
             dryRunPreflightEnabled: this.cfg.enableDryRunPreflight,
             dryRunEstimatedBytes: totalDryRun,

@@ -24,6 +24,12 @@ export interface BffConfig {
   host: string;
   gcpProjectId: string;
   bqLocation: string;
+  bqDatasetGa4: string;
+  bqDatasetOltp: string;
+  bqDatasetMart: string;
+  bqReferenceEndDate: string; // "auto" (rolling UTC today) or fixed "YYYY-MM-DD"
+  ga4PropertyId: string | null;
+  ga4MeasurementId: string | null;
   jwtSecret: string;
   jwtTtlSec: number;
   maxBytesBilledPerQuery: number;
@@ -48,6 +54,72 @@ export interface BffConfig {
 }
 
 const HARD_CAP_BYTES_PER_QUERY = 100 * 1024 * 1024; // 100 MiB absolute server maximum (~$0.0006/query)
+const VALID_BQ_DATASET_RE = /^[A-Za-z_][A-Za-z0-9_]{0,1023}$/;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Lightweight zero-dependency `.env` loader for `dashboard/bigquery-bff/.env`.
+ * Never overrides variables already present in `process.env`.
+ */
+export function parseDotEnvContent(content: string): Record<string, string> {
+  const parsed: Record<string, string> = {};
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eqIdx = line.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const key = line.slice(0, eqIdx).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+    let value = line.slice(eqIdx + 1).trim();
+    if (
+      (value.startsWith("'") && value.endsWith("'") && value.length >= 2) ||
+      (value.startsWith('"') && value.endsWith('"') && value.length >= 2)
+    ) {
+      value = value.slice(1, -1);
+    }
+    parsed[key] = value;
+  }
+  return parsed;
+}
+
+function loadLocalDotEnvIfDefault(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (env !== process.env) return env;
+  const candidates = [
+    path.resolve(__dirname, "../.env"),
+    path.resolve(__dirname, "../../.env"),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      const fromFile = parseDotEnvContent(fs.readFileSync(candidate, "utf-8"));
+      return { ...fromFile, ...env };
+    }
+  }
+  return env;
+}
+
+export function validateBigQueryDatasetName(
+  raw: string | undefined,
+  fallback: string,
+  envKey: string,
+): string {
+  const candidate = raw?.trim() || fallback;
+  if (!VALID_BQ_DATASET_RE.test(candidate)) {
+    throw new Error(
+      `Invalid BigQuery dataset identifier for ${envKey}: '${candidate}'. Must match ${VALID_BQ_DATASET_RE.source}.`,
+    );
+  }
+  return candidate;
+}
+
+export function validateReferenceEndDate(raw: string | undefined): string {
+  const normalized = raw?.trim().toLowerCase();
+  if (!normalized) return "2026-11-06"; // Preserves existing 30-day POC snapshot window when unset
+  if (normalized === "auto") return "auto";
+  if (ISO_DATE_RE.test(normalized)) return normalized;
+  throw new Error(
+    `Invalid BQ_REFERENCE_END_DATE '${raw}'. Expected 'auto' or 'YYYY-MM-DD'.`,
+  );
+}
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
   if (!raw) return fallback;
@@ -80,8 +152,9 @@ function parseViewportProvider(raw: string | undefined): ViewportProvider {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): BffConfig {
+  const effectiveEnv = loadLocalDotEnvIfDefault(env);
   const requestedMaxBytes = parsePositiveInt(
-    env.BQ_MAX_BYTES_BILLED,
+    effectiveEnv.BQ_MAX_BYTES_BILLED,
     25 * 1024 * 1024, // Default 25 MiB per query (~$0.00015 worst-case)
   );
   const clampedMaxBytes = Math.min(requestedMaxBytes, HARD_CAP_BYTES_PER_QUERY);
@@ -92,49 +165,67 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BffConfig {
     "http://localhost:4182",
     "http://127.0.0.1:4182",
   ];
-  const corsAllowedOrigins = env.CORS_ALLOWED_ORIGINS
-    ? env.CORS_ALLOWED_ORIGINS.split(",")
+  const corsAllowedOrigins = effectiveEnv.CORS_ALLOWED_ORIGINS
+    ? effectiveEnv.CORS_ALLOWED_ORIGINS.split(",")
         .map((s) => s.trim())
         .filter(Boolean)
     : defaultOrigins;
 
-  const viewportAllowedOrigins = env.VIEWPORT_ALLOWED_ORIGINS
-    ? env.VIEWPORT_ALLOWED_ORIGINS.split(",")
+  const viewportAllowedOrigins = effectiveEnv.VIEWPORT_ALLOWED_ORIGINS
+    ? effectiveEnv.VIEWPORT_ALLOWED_ORIGINS.split(",")
         .map((s) => s.trim())
         .filter(Boolean)
     : [];
 
-  const isProd = env.NODE_ENV?.trim().toLowerCase() === "production";
-  const rawViewportTtl = parsePositiveInt(env.VIEWPORT_EMBED_TTL_SEC, 900);
+  const isProd = effectiveEnv.NODE_ENV?.trim().toLowerCase() === "production";
+  const rawViewportTtl = parsePositiveInt(effectiveEnv.VIEWPORT_EMBED_TTL_SEC, 900);
 
   return {
-    port: parsePositiveInt(env.PORT, 4000),
-    host: env.HOST?.trim() || "127.0.0.1",
-    gcpProjectId: env.GCP_PROJECT_ID?.trim() || "aevo-512307",
-    bqLocation: env.BQ_LOCATION?.trim() || "US",
-    jwtSecret: env.BFF_JWT_SECRET?.trim() || crypto.randomBytes(32).toString("hex"),
-    jwtTtlSec: parsePositiveInt(env.BFF_JWT_TTL_SEC, 8 * 3600),
+    port: parsePositiveInt(effectiveEnv.PORT, 4000),
+    host: effectiveEnv.HOST?.trim() || "127.0.0.1",
+    gcpProjectId: effectiveEnv.GCP_PROJECT_ID?.trim() || "aevo-512307",
+    bqLocation: effectiveEnv.BQ_LOCATION?.trim() || "US",
+    bqDatasetGa4: validateBigQueryDatasetName(
+      effectiveEnv.BQ_DATASET_GA4,
+      "gns_sim_ga4",
+      "BQ_DATASET_GA4",
+    ),
+    bqDatasetOltp: validateBigQueryDatasetName(
+      effectiveEnv.BQ_DATASET_OLTP,
+      "gns_sim_oltp",
+      "BQ_DATASET_OLTP",
+    ),
+    bqDatasetMart: validateBigQueryDatasetName(
+      effectiveEnv.BQ_DATASET_MART,
+      "gns_analytics_mart",
+      "BQ_DATASET_MART",
+    ),
+    bqReferenceEndDate: validateReferenceEndDate(effectiveEnv.BQ_REFERENCE_END_DATE),
+    ga4PropertyId: effectiveEnv.GA4_PROPERTY_ID?.trim() || null,
+    ga4MeasurementId: effectiveEnv.GA4_MEASUREMENT_ID?.trim() || null,
+    jwtSecret: effectiveEnv.BFF_JWT_SECRET?.trim() || crypto.randomBytes(32).toString("hex"),
+    jwtTtlSec: parsePositiveInt(effectiveEnv.BFF_JWT_TTL_SEC, 8 * 3600),
     maxBytesBilledPerQuery: clampedMaxBytes,
     hardCapBytesPerQuery: HARD_CAP_BYTES_PER_QUERY,
-    enableDryRunPreflight: parseBool(env.BQ_ENABLE_DRY_RUN_PREFLIGHT, true),
+    enableDryRunPreflight: parseBool(effectiveEnv.BQ_ENABLE_DRY_RUN_PREFLIGHT, true),
     dailyBilledByteBudget: parsePositiveInt(
-      env.BQ_DAILY_BYTE_BUDGET,
+      effectiveEnv.BQ_DAILY_BYTE_BUDGET,
       500 * 1024 * 1024, // Default 500 MiB/24h (~$0.003/day worst-case)
     ),
-    jobTimeoutMs: Math.min(parsePositiveInt(env.BQ_JOB_TIMEOUT_MS, 10_000), 30_000),
-    cacheTtlTodayMs: parsePositiveInt(env.BFF_CACHE_TTL_TODAY_MS, 60_000),
-    cacheTtlHistoryMs: parsePositiveInt(env.BFF_CACHE_TTL_HISTORY_MS, 15 * 60_000),
-    profileCacheTtlMs: parsePositiveInt(env.BFF_PROFILE_CACHE_TTL_MS, 10 * 60_000),
-    rateLimitPerMin: parsePositiveInt(env.BFF_RATE_LIMIT_PER_MIN, 60),
-    forceRefreshLimitPerMin: parsePositiveInt(env.BFF_FORCE_REFRESH_LIMIT_PER_MIN, 10),
+    jobTimeoutMs: Math.min(parsePositiveInt(effectiveEnv.BQ_JOB_TIMEOUT_MS, 10_000), 30_000),
+    cacheTtlTodayMs: parsePositiveInt(effectiveEnv.BFF_CACHE_TTL_TODAY_MS, 60_000),
+    cacheTtlHistoryMs: parsePositiveInt(effectiveEnv.BFF_CACHE_TTL_HISTORY_MS, 15 * 60_000),
+    profileCacheTtlMs: parsePositiveInt(effectiveEnv.BFF_PROFILE_CACHE_TTL_MS, 10 * 60_000),
+    rateLimitPerMin: parsePositiveInt(effectiveEnv.BFF_RATE_LIMIT_PER_MIN, 60),
+    forceRefreshLimitPerMin: parsePositiveInt(effectiveEnv.BFF_FORCE_REFRESH_LIMIT_PER_MIN, 10),
     corsAllowedOrigins,
     seedMasterDataDir:
-      env.SEED_MASTER_DATA_DIR?.trim() || resolveDefaultSeedDir(),
-    offlineSeedFallback: parseBool(env.BFF_OFFLINE_SEED_FALLBACK, !isProd),
-    viewportProvider: parseViewportProvider(env.VIEWPORT_PROVIDER),
-    viewportOverviewEmbedUrl: env.VIEWPORT_OVERVIEW_EMBED_URL?.trim() || null,
-    viewportDeepEmbedUrl: env.VIEWPORT_DEEP_EMBED_URL?.trim() || null,
-    viewportPublicBaseUrl: env.VIEWPORT_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "") || null,
+      effectiveEnv.SEED_MASTER_DATA_DIR?.trim() || resolveDefaultSeedDir(),
+    offlineSeedFallback: parseBool(effectiveEnv.BFF_OFFLINE_SEED_FALLBACK, !isProd),
+    viewportProvider: parseViewportProvider(effectiveEnv.VIEWPORT_PROVIDER),
+    viewportOverviewEmbedUrl: effectiveEnv.VIEWPORT_OVERVIEW_EMBED_URL?.trim() || null,
+    viewportDeepEmbedUrl: effectiveEnv.VIEWPORT_DEEP_EMBED_URL?.trim() || null,
+    viewportPublicBaseUrl: effectiveEnv.VIEWPORT_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "") || null,
     viewportEmbedTtlSec: Math.max(60, Math.min(rawViewportTtl, 3600)),
     viewportAllowedOrigins,
   };
