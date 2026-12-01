@@ -38,6 +38,8 @@ goodNstay/
 │   ├── ota-rate-shopping-clone.html  # Bản HTML standalone chạy độc lập (VI/EN)
 │   └── ota-rate-shopping-clone-ko.html # Bản HTML standalone chạy độc lập (KO)
 │
+├── ga4-bigquery-company-connect/     # Bộ Chuyển Đổi & Kết Nối GA4 + BigQuery Sang Tài Khoản Công Ty (EN/VI Docs, Skill, CLI, Wizard, SQL & .env Templates)
+│
 └── docs/                             # Kho Tài liệu Kỹ thuật, Kiến trúc & Nghiệp vụ theo chuyên đề
     ├── README.md                     # Mục lục trung tâm điều hướng toàn bộ tài liệu
     ├── ga4-bigquery/                 # Nghiên cứu & Thiết kế triển khai GA4 + BigQuery + BFF/Viewport
