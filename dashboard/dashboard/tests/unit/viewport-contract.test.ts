@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   VIEWPORT_SLOTS,
   getEffectiveAllowedOrigins,
@@ -118,5 +121,30 @@ describe("TC-VP-UNIT: BI Viewport Registry, URL Security Guard & Adaptive Sandbo
     assert.equal(samePolicy.isSameOrigin, true);
     assert.equal(samePolicy.sandboxAttr.includes("allow-same-origin"), false);
     assert.equal(samePolicy.expectedPostMessageOrigin, "null");
+  });
+
+  it("TC-VP-UNIT-05: dashboard/src contains zero hardcoded personal GCP project IDs or personal tunnel hostnames", () => {
+    const srcDir = fileURLToPath(new URL("../../src", import.meta.url));
+    const forbidden = ["aevo-512307", "bao-minh-nguyens-macbook-pro"];
+    const offenders: string[] = [];
+
+    function walk(dir: string) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+        } else if (/\.(ts|tsx|js|jsx)$/.test(entry.name)) {
+          const content = fs.readFileSync(full, "utf-8");
+          for (const token of forbidden) {
+            if (content.includes(token)) {
+              offenders.push(`${path.relative(srcDir, full)} contains '${token}'`);
+            }
+          }
+        }
+      }
+    }
+
+    walk(srcDir);
+    assert.deepEqual(offenders, []);
   });
 });

@@ -77,13 +77,13 @@ function getCopy(locale: AppLocale) {
     return {
       title: "BigQuery Live Analytics & RBAC Viewport",
       subtitle:
-        "Direct live telemetry from Google Cloud BigQuery (aevo-512307) via port-4000 BFF with 6-layer cost guardrails and strict user_id × branch_id scoping.",
+        "Direct live telemetry from Google Cloud BigQuery via port-4000 BFF with 6-layer cost guardrails and strict user_id × branch_id scoping.",
       refreshBtn: "Force Live Query",
       retryBtn: "Retry Connection",
       backLocalBtn: "Use Local JSON",
       offlineTitle: "BigQuery BFF (:4000) is currently offline",
       offlineHint:
-        "Start the standalone BFF microservice to query aevo-512307 live:",
+        "Start the standalone BFF microservice to query your configured BigQuery project live:",
       costGuardTitle: "6-Layer BigQuery Cost Guardrail (CTO Budget Shield)",
       perQueryCap: "Per-Query Cap",
       dailyBudget: "24h Circuit Breaker",
@@ -100,7 +100,7 @@ function getCopy(locale: AppLocale) {
       testing403: "Probing BFF...",
       ctoTitle: "CTO 3-Chart Daily Performance Suite (Bounded 0%–100%)",
       ctoSubtitle:
-        "Input volume, Output completions, and daily Conversion Ratio (%) queried from gns_analytics_mart.mart_partner_branch_daily.",
+        "Input volume, Output completions, and daily Conversion Ratio (%) queried from the BigQuery Gold Mart (mart_partner_branch_daily).",
       lensBookingForm: "Search Demand (Form View → Submit → Ratio %)",
       lensOfferFunnel: "Offer Funnel (Unique Viewed → Selected → Paid %)",
       chartInput: "Daily Input",
@@ -130,7 +130,7 @@ function getCopy(locale: AppLocale) {
     return {
       title: "BigQuery 라이브 분석 및 RBAC 뷰포트",
       subtitle:
-        "6단계 비용 보호 장치와 user_id × branch_id 권한 제어를 적용하여 Google Cloud BigQuery(aevo-512307)에서 실시간 조회합니다.",
+        "6단계 비용 보호 장치와 user_id × branch_id 권한 제어를 적용하여 Google Cloud BigQuery에서 실시간 조회합니다.",
       refreshBtn: "라이브 새로고침",
       retryBtn: "다시 연결",
       backLocalBtn: "Local JSON 사용",
@@ -152,7 +152,7 @@ function getCopy(locale: AppLocale) {
       testing403: "검증 중...",
       ctoTitle: "CTO 3종 일별 추이 차트 (0%–100% 정규화)",
       ctoSubtitle:
-        "gns_analytics_mart.mart_partner_branch_daily 기반 일별 유입, 완료 및 전환율(%) 추이.",
+        "BigQuery Gold Mart(mart_partner_branch_daily) 기반 일별 유입, 완료 및 전환율(%) 추이.",
       lensBookingForm: "검색 수요 (폼 조회 → 제출 → 전환율 %)",
       lensOfferFunnel: "제안 퍼널 (고유 조회 → 선택 → 결제율 %)",
       chartInput: "일별 유입",
@@ -181,13 +181,13 @@ function getCopy(locale: AppLocale) {
   return {
     title: "BigQuery Live Viewport & Kiểm Chứng Phân Quyền",
     subtitle:
-      "Truy vấn trực tiếp kho Google Cloud BigQuery (aevo-512307) qua BFF cổng :4000 với 6 lớp khóa chi phí và phân quyền cứng theo user_id × branch_id.",
+      "Truy vấn trực tiếp kho Google Cloud BigQuery qua BFF cổng :4000 với 6 lớp khóa chi phí và phân quyền cứng theo user_id × branch_id.",
     refreshBtn: "Truy vấn trực tiếp",
     retryBtn: "Thử kết nối lại",
     backLocalBtn: "Dùng Local JSON",
     offlineTitle: "Dịch vụ BigQuery BFF (:4000) hiện chưa bật",
     offlineHint:
-      "Khởi chạy server BFF để tải dữ liệu trực tiếp từ BigQuery aevo-512307:",
+      "Khởi chạy server BFF để tải dữ liệu trực tiếp từ dự án BigQuery đã cấu hình:",
     costGuardTitle: "Giám Sát 6 Lớp Chặn Chi Phí BigQuery (CTO Budget Shield)",
     perQueryCap: "Trần / 1 truy vấn",
     dailyBudget: "Ngân sách 24 giờ",
@@ -390,7 +390,7 @@ export function BigQueryWarehouseView({
               className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {tel?.projectId ?? "aevo-512307"} · {tel?.location ?? "US"}
+              {tel ? `${tel.projectId} · ${tel.location}` : "BigQuery BFF"}
             </span>
           </div>
           <p className="text-[13px] text-slate-600 mt-1 mb-0">{t.subtitle}</p>

@@ -209,7 +209,7 @@ export function getBffRequestBaseUrl(): string {
 }
 
 export function getBffBaseUrl(): string {
-  return DEFAULT_BFF_BASE_URL || "/api/v1 (Tailscale HTTPS tunnel → :4000)";
+  return DEFAULT_BFF_BASE_URL || "/api/v1 (Same-Origin Proxy → BFF)";
 }
 
 export function clearBffTokenCache(): void {

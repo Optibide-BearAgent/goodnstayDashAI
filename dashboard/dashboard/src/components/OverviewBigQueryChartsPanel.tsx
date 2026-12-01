@@ -49,7 +49,7 @@ function getPanelCopy(locale: AppLocale) {
     return {
       sectionTitle: "BigQuery Live · GA4 Behavior & CTO 3-Chart Suite",
       sectionSubtitle:
-        "Queried live from Google Cloud BigQuery (aevo-512307) through the 6-layer cost-guarded BFF, strictly scoped to your authorized branch_id.",
+        "Queried live from Google Cloud BigQuery through the 6-layer cost-guarded BFF, strictly scoped to your authorized branch_id.",
       refreshBtn: "Refresh",
       openInspectorBtn: "Cost Guard & 403 Test",
       loadingText: "Querying live BigQuery charts...",
@@ -75,7 +75,7 @@ function getPanelCopy(locale: AppLocale) {
     return {
       sectionTitle: "BigQuery 라이브 · GA4 행동 퍼널 및 CTO 3종 차트",
       sectionSubtitle:
-        "6단계 비용 보호 BFF를 통해 Google Cloud BigQuery(aevo-512307)에서 허용된 branch_id 범위만 실시간 조회합니다.",
+        "6단계 비용 보호 BFF를 통해 Google Cloud BigQuery에서 허용된 branch_id 범위만 실시간 조회합니다.",
       refreshBtn: "새로고침",
       openInspectorBtn: "비용 가드 · 403 검증",
       loadingText: "BigQuery 실시간 차트를 불러오는 중...",
@@ -100,7 +100,7 @@ function getPanelCopy(locale: AppLocale) {
   return {
     sectionTitle: "Biểu Đồ BigQuery Live · Phễu GA4 & Bộ 3 Biểu Đồ CTO",
     sectionSubtitle:
-      "Truy vấn trực tiếp từ Google Cloud BigQuery (aevo-512307) qua BFF khóa chi phí 6 lớp, tự động lọc cứng theo quyền chi nhánh đang xem.",
+      "Truy vấn trực tiếp từ Google Cloud BigQuery qua BFF khóa chi phí 6 lớp, tự động lọc cứng theo quyền chi nhánh đang xem.",
     refreshBtn: "Làm mới",
     openInspectorBtn: "Chi phí & Test 403",
     loadingText: "Đang tải biểu đồ trực tiếp từ BigQuery...",
@@ -198,7 +198,7 @@ export function OverviewBigQueryChartsPanel({
               className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {tel?.projectId ?? "aevo-512307"} · {tel?.location ?? "US"}
+              {tel ? `${tel.projectId} · ${tel.location}` : "BigQuery BFF"}
             </span>
           </div>
           <p className="text-[12.5px] text-slate-600 m-0">
