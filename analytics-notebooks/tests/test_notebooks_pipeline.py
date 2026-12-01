@@ -55,6 +55,22 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(live_settings.masked_openai_key(), "sk-...9876")
         self.assertNotIn("abcdefghij", live_settings.masked_openai_key())
 
+    def test_supports_company_dataset_override_and_rejects_unsafe_identifier(self) -> None:
+        settings = load_settings(
+            environ={
+                "GCP_PROJECT_ID": "company-analytics-prod",
+                "BQ_LOCATION": "asia-southeast1",
+                "BQ_DATASET_MART": "company_gold_mart",
+            }
+        )
+        self.assertEqual(settings.gcp_project_id, "company-analytics-prod")
+        self.assertEqual(settings.bq_location, "asia-southeast1")
+        self.assertEqual(settings.bq_dataset_mart, "company_gold_mart")
+        self.assertEqual(settings.summary_dict()["bq_dataset_mart"], "company_gold_mart")
+
+        with self.assertRaises(ValueError):
+            load_settings(environ={"BQ_DATASET_MART": "bad_dataset; DROP TABLE x"})
+
 
 class TestPiiScrubber(unittest.TestCase):
     def test_scrubs_phone_email_id_url_and_guest_name_but_keeps_dates(self) -> None:

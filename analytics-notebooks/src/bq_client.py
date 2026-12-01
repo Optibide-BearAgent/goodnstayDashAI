@@ -1,9 +1,9 @@
 """BigQuery analytics loader with cost guardrails and local seed fallback.
 
-Connects to `aevo-512307` (`location="US"`) using Application Default Credentials
-and enforces `QueryJobConfig.maximum_bytes_billed` + attribution labels on every
-query. Falls back transparently to `dashboard/dashboard/master-data/seed/` when
-running offline or when `DATA_SOURCE_MODE=seed`.
+Connects to the configured GCP Project (`GCP_PROJECT_ID`, `BQ_LOCATION`, `BQ_DATASET_MART`)
+using Application Default Credentials and enforces `QueryJobConfig.maximum_bytes_billed` +
+attribution labels on every query. Falls back transparently to
+`dashboard/dashboard/master-data/seed/` when running offline or when `DATA_SOURCE_MODE=seed`.
 """
 
 from __future__ import annotations
@@ -227,7 +227,7 @@ class GoodNstayAnalyticsLoader:
         if self.settings.data_source_mode == "seed":
             return self._build_seed_daily_kpis(start_date, end_date, branch_ids, fallback_reason="mode=seed")
 
-        table_fqn = f"{self.settings.gcp_project_id}.gns_analytics_mart.mart_partner_branch_daily"
+        table_fqn = f"{self.settings.gcp_project_id}.{self.settings.bq_dataset_mart}.mart_partner_branch_daily"
         branch_filter = "AND branch_id IN UNNEST(@branch_ids)" if branch_ids else ""
         sql = f"""
         SELECT
@@ -286,7 +286,7 @@ class GoodNstayAnalyticsLoader:
     ) -> tuple[pd.DataFrame, QueryTelemetry]:
         """Load 30-day per-branch AI Advisor snapshots from BigQuery (or local seed)."""
         if self.settings.data_source_mode != "seed":
-            table_fqn = f"{self.settings.gcp_project_id}.gns_analytics_mart.mart_branch_ai_advisor_snapshots"
+            table_fqn = f"{self.settings.gcp_project_id}.{self.settings.bq_dataset_mart}.mart_branch_ai_advisor_snapshots"
             branch_filter = "WHERE branch_id IN UNNEST(@branch_ids)" if branch_ids else ""
             sql = f"""
             SELECT
@@ -367,10 +367,11 @@ class GoodNstayAnalyticsLoader:
         self,
         df_insights: pd.DataFrame,
         run_date: str,
-        table_id: str = "gns_analytics_mart.mart_property_ai_insights",
+        table_id: str | None = None,
         dry_run: bool = True,
     ) -> dict[str, Any]:
         """Validate and optionally write partitioned AI insights back to BigQuery Gold Mart."""
+        resolved_table_id = table_id or f"{self.settings.bq_dataset_mart}.mart_property_ai_insights"
         required_cols = {
             "metric_date",
             "partner_id",
@@ -385,7 +386,7 @@ class GoodNstayAnalyticsLoader:
             raise ValueError(f"df_insights missing required columns: {missing}")
 
         partition_suffix = date.fromisoformat(run_date).strftime("%Y%m%d")
-        destination = f"{self.settings.gcp_project_id}.{table_id}${partition_suffix}"
+        destination = f"{self.settings.gcp_project_id}.{resolved_table_id}${partition_suffix}"
 
         if dry_run or not self.settings.allow_bq_writeback:
             return {

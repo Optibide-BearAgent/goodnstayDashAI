@@ -8,6 +8,7 @@ placeholders cleanly without exposing secrets in notebook outputs.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Mapping
@@ -19,10 +20,12 @@ except ImportError:  # pragma: no cover - optional before venv install
 
 DEFAULT_GCP_PROJECT_ID = "aevo-512307"
 DEFAULT_BQ_LOCATION = "US"
+DEFAULT_BQ_DATASET_MART = "gns_analytics_mart"
 DEFAULT_MAX_BYTES_BILLED = 25 * 1024 * 1024  # 25 MiB (~$0.00015 worst-case)
 HARD_CAP_BYTES_BILLED = 100 * 1024 * 1024    # 100 MiB hard safety cap
 DEFAULT_TEMP_OPENAI_KEY = "sk-temp-placeholder-replace-me"
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
+_BQ_DATASET_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,1023}$")
 
 DataSourceMode = Literal["auto", "bigquery", "seed"]
 AiProviderMode = Literal["auto", "openai", "fallback"]
@@ -83,10 +86,20 @@ def _resolve_default_seed_dir() -> Path:
     return _resolve_repo_root() / "dashboard" / "dashboard" / "master-data" / "seed"
 
 
+def _validate_dataset_name(raw: str | None, fallback: str) -> str:
+    candidate = (raw or fallback).strip()
+    if not _BQ_DATASET_RE.match(candidate):
+        raise ValueError(
+            f"Invalid BigQuery dataset name '{candidate}'. Must match {_BQ_DATASET_RE.pattern}."
+        )
+    return candidate
+
+
 @dataclass(frozen=True)
 class NotebookSettings:
     gcp_project_id: str = DEFAULT_GCP_PROJECT_ID
     bq_location: str = DEFAULT_BQ_LOCATION
+    bq_dataset_mart: str = DEFAULT_BQ_DATASET_MART
     bq_max_bytes_billed: int = DEFAULT_MAX_BYTES_BILLED
     data_source_mode: DataSourceMode = "auto"
     allow_bq_writeback: bool = False
@@ -109,6 +122,7 @@ class NotebookSettings:
         return {
             "gcp_project_id": self.gcp_project_id,
             "bq_location": self.bq_location,
+            "bq_dataset_mart": self.bq_dataset_mart,
             "bq_max_bytes_billed_mib": round(self.bq_max_bytes_billed / (1024 * 1024), 2),
             "data_source_mode": self.data_source_mode,
             "allow_bq_writeback": self.allow_bq_writeback,
@@ -153,6 +167,7 @@ def load_settings(
     return NotebookSettings(
         gcp_project_id=(env.get("GCP_PROJECT_ID") or DEFAULT_GCP_PROJECT_ID).strip(),
         bq_location=(env.get("BQ_LOCATION") or DEFAULT_BQ_LOCATION).strip(),
+        bq_dataset_mart=_validate_dataset_name(env.get("BQ_DATASET_MART"), DEFAULT_BQ_DATASET_MART),
         bq_max_bytes_billed=clamped_bytes,
         data_source_mode=data_source_mode,
         allow_bq_writeback=_parse_bool(env.get("ALLOW_BQ_WRITEBACK"), False),
